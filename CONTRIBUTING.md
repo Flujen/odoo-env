@@ -37,3 +37,14 @@ never moves. Changes to documentation or tests need no version.
    git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
    gh release create v0.1.0 --verify-tag --title v0.1.0 --notes "..."
    ```
+
+## Regenerate the examples
+
+Only when the generated files change enough to be worth showing. They come from a published
+version, so this goes after the release:
+
+```bash
+mkdir -p examples/v0.2.0 && cd examples/v0.2.0
+copier copy --defaults -r v0.2.0 gh:Flujen/odoo-env my-env
+echo "OCA/server-env" >> my-env/repos.txt
+```

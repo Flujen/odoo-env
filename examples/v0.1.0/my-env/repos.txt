@@ -1,0 +1,3 @@
+# Repositories whose modules run here, one "owner/name" per line.
+# The ones they list in their own repos.txt are added too.
+OCA/server-env
