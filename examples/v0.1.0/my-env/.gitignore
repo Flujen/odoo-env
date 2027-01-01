@@ -1,0 +1,8 @@
+# Written by repos.py
+/compose.override.yaml
+/requirements.txt
+/repos/
+
+.env
+__pycache__/
+.DS_Store
