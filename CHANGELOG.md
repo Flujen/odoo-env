@@ -2,7 +2,10 @@
 
 Versions follow [SemVer](https://semver.org/). A published tag never moves.
 
-## Unreleased
+## v0.2.1 - 01-02-2027
+
+Fixes of production. Nothing new in development. After `copier update`, run `make up`, and then
+`make backup`: the backups made before may lack files.
 
 Fixes of `make restore`:
 
@@ -32,9 +35,10 @@ Fixes of `make init` and `make up`:
 
 Security of production:
 
-- Odoo enters PostgreSQL with a user that cannot run commands in its server. **A production created
-  with v0.2.0 goes on working, but it keeps the old user:** to change it, restore a backup in a new
-  installation.
+**A production created with v0.2.0 goes on working, but the first two need a new installation:**
+create another environment, copy a backup to its `backups/` and restore it.
+
+- Odoo enters PostgreSQL with a user that cannot run commands in its server.
 - Odoo cannot change its own code, nor leave other code that runs after a restart.
 - An image that is built again only takes libraries from an address if the `requirements.txt` of
   its repositories has it. Before, a backup that someone changed could bring any.

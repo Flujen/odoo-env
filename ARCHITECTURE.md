@@ -156,8 +156,8 @@ the code of its image: it cannot write in any folder where Odoo or Python look f
 - Nothing checks the free space before restoring.
 - Backups are not signed: restore only the ones that you trust. One that someone changed can bring
   other data and the code of another repository.
-- A production created with v0.2.0 keeps the user of PostgreSQL it had, that can do it all. To
-  change it, restore a backup in a new installation.
+- A production created with v0.2.0 keeps its user of PostgreSQL, that can do it all, and its image,
+  where Odoo can change the code. To change them, restore a backup in a new installation.
 - Two environments with the same name in one computer would share their data.
 - There is no command to bring new code to production.
 - A package or a repository added in development has to be added in production too.
