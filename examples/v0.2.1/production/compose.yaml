@@ -1,0 +1,64 @@
+# Production. Start it with make: it says which image and which database are in use.
+name: production
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    # Without a limit the log fills the disk
+    options:
+      max-size: 20m
+      max-file: "5"
+
+services:
+  odoo:
+    <<: *service
+    # It is built here: never look for it in Docker Hub
+    image: ${ODOO_IMAGE:-start-it-with-make-up}
+    pull_policy: never
+    command: odoo --database=${ODOO_DATABASE:-}
+    environment:
+      PGHOST: db
+      PGUSER: odoo
+      PGPASSWORD: ${DB_PASSWORD:-}
+      # Odoo also looks for code here, where it can write. It only runs the one of its image
+      PYTHONNOUSERSITE: "1"
+    tmpfs:
+      - /var/lib/odoo/addons:mode=0555
+      - /mnt/extra-addons:mode=0555
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Only from this computer
+      - "127.0.0.1:${ODOO_PORT:-8069}:8069"
+    volumes:
+      - odoo:/var/lib/odoo
+
+  db:
+    <<: *service
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+    configs:
+      # PostgreSQL only runs it when it creates its data
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sql
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U odoo
+      interval: 2s
+      retries: 30
+
+volumes:
+  odoo:
+  db:
+
+configs:
+  roles:
+    content: |
+      -- Odoo creates its databases, but it cannot run commands in the server of PostgreSQL
+      \getenv password POSTGRES_PASSWORD
+      CREATE ROLE odoo LOGIN CREATEDB PASSWORD :'password';
+      -- The one that can do it all only enters from inside the container
+      ALTER ROLE postgres PASSWORD NULL;
