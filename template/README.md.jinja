@@ -1,67 +1,122 @@
 # {{ env_name }}
+{% if environment == "production" %}
+Odoo {{ odoo_version }} in production, with the modules of the repositories in `repos.txt`.
+`make` alone lists the commands.
 
+**Not ready for a client:** it can be created, saved and recovered, but it has no public address,
+no daily backup, no copy outside the server and no command to bring new code.
+
+Needs Docker, git, make and Python 3.9 or later.
+
+## Create it
+
+In the server, with this folder cloned there:
+
+1. Write in `repos.txt` the repositories whose modules it needs, as `owner/name`. The ones they
+   need are added on their own. The git of the server needs access to the private ones.
+2. Create it. It shows the password of `admin` only once:
+
+   ```bash
+   make init
+   ```
+
+3. Start it:
+
+   ```bash
+   make up
+   ```
+
+It is at <http://localhost:8069>, only reachable from the server. To use another port, write
+`ODOO_PORT=8070` in a file named `.env`. The modules are installed from Apps, in Odoo.
+
+The code is the latest of the branch `{{ odoo_version }}` of each repository on the day of
+`make init`, and it is inside the image: changing a file in the server changes nothing. A package
+of the system that a module needs goes in the `Dockerfile`, before `make init`.
+
+## Use it
+
+| To                                     | Run                                  |
+| -------------------------------------- | ------------------------------------ |
+| Start it                               | `make up`                            |
+| Stop it: **nobody can use it**         | `make stop`                          |
+| Also remove its containers             | `make down`                          |
+| See the log                            | `make logs`                          |
+| See only one                           | `make logs odoo` or `make logs db`   |
+| Save the data and the code that runs   | `make backup`                        |
+| Choose a backup and go back to it      | `make restore`                       |
+
+- **It starts on its own** when the server does, unless it was stopped.
+- **Restoring brings back the data and also the code** of that moment, and leaves it started.
+  First it saves what there was, and if something fails production goes on as it was. It needs
+  free space for another copy of the data.
+- **In a new server**, copy the folder of a backup to `backups/` and restore it, without
+  `make init`.
+- **Backups are not deleted on their own:** delete the folders you do not need.
+- **Never run `docker compose down -v`:** it deletes the data.
+
+These files are only in the server, and git ignores them: `.env` has the password of the
+database, `production.json` says what is running, `backups/` has the data of the client and
+`history.log` who did what. Do not delete the first two.
+{% else %}
 Odoo {{ odoo_version }} for development, with the modules of the repositories in `repos.txt`.
-The passwords are not secret and the data can be deleted: never use it in a server.
+`make` alone lists the commands. The passwords are not secret and the data can be deleted.
+
+Needs Docker, git, make and Python 3.9 or later.
 
 ## Start
 
-Needs Docker, git and Python 3.9 or later.
-
-1. Write in `repos.txt` the repositories whose modules you need, as `owner/name`. The ones
-   they need are added on their own.
-2. Prepare the modules:
+1. Write in `repos.txt` the repositories whose modules you need, as `owner/name`. The ones they
+   need are added on their own.
+2. Prepare it. It brings the code, builds the image and creates the database, without demo data:
 
    ```bash
-   python3 repos.py
+   make init
    ```
 
-3. Create the database with the modules you want, separated by commas, and demo data:
+3. Start it:
 
    ```bash
-   docker compose run --rm odoo odoo -i my_module --stop-after-init
-   ```
-
-4. Start Odoo:
-
-   ```bash
-   docker compose up -d
+   make up
    ```
 
 Open <http://localhost:8069> and enter as `admin`, password `admin`. If that port is in use,
-write another one in a file named `.env`: `ODOO_PORT=8070`.
+write another one in a file named `.env`: `ODOO_PORT=8070`. The modules are installed from Apps.
 
 ## Where the code is
 
 - **Next to this folder:** a repository cloned there, with the same name, is used as it is, in
   the branch it has. Clone there the ones you work on.
-- **In `repos/`:** the rest. `repos.py` clones them in the branch `{{ odoo_version }}` and
-  updates them each time. A private one needs your git to have access to it.
+- **In `repos/`:** the rest, cloned in the branch `{{ odoo_version }}`. A private one needs your
+  git to have access to it.
 
-Run `python3 repos.py` again, and then `docker compose up -d --build`, when `repos.txt` or the
-Python libraries of a module change, or to bring what is new in `repos/`.
+Run `make init` and `make up` again when `repos.txt`, the `Dockerfile` or the Python libraries of
+a module change, or to bring what is new in `repos/`. It does not touch the database.
 
 A package of the system that a module needs goes in the `Dockerfile`.
 
 ## Work
 
-Changes in Python and XML are seen without restarting. New fields and data need the module to
-be updated:
-
-```bash
-docker compose run --rm odoo odoo -u my_module --stop-after-init
-```
+Changes in Python and XML are seen without restarting. New fields and data need the module to be
+updated, from Apps. For Apps to show a module you have just written, use *Update Apps List* there,
+in the developer mode of Odoo.
 
 | To                                    | Run                                                     |
 | ------------------------------------- | ------------------------------------------------------- |
-| See the log                           | `docker compose logs -f odoo`                           |
+| Start it                              | `make up`                                               |
+| Stop it                               | `make stop`                                             |
+| Also remove its containers            | `make down`                                             |
+| See the log                           | `make logs`                                             |
+| See only one                          | `make logs odoo` or `make logs db`                      |
+| Update a module when Odoo does not let you enter | `docker compose run --rm odoo odoo -u my_module --stop-after-init` |
 | Open a Python console with the data   | `docker compose run --rm odoo odoo shell`               |
 | Open the database                     | `docker compose exec db psql -U odoo odoo`              |
-| Stop                                  | `docker compose down`                                   |
-| **Delete the data** and start again   | `docker compose down -v`                                |
+| **Delete the data**, to start again with `make init` | `docker compose down -v`                 |
 
-The tests of a repository are run from it, with its `.github/test.py`: this environment is to
-try the modules by hand.
+A new field in users or contacts is the usual case of the one that does not let you enter.
 
+The tests of a repository are run from it, with its `.github/test.py`: this environment is to try
+the modules by hand.
+{% endif %}
 ## Update from the template
 
 With your changes committed:
@@ -70,5 +125,10 @@ With your changes committed:
 copier update
 ```
 
-Changing the version of Odoo needs the data deleted, and the repositories next to this folder
-in the branch of that version.
+{% if environment == "production" -%}
+Keep the version of Odoo and the kind of environment: neither can be changed here.
+{%- else -%}
+Then run `make init`. Keep the kind of environment: production is another copy. Changing the
+version of Odoo needs the data deleted, and the repositories next to this folder in the branch of
+that version.
+{%- endif %}

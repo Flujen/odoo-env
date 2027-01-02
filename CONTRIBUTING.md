@@ -10,17 +10,26 @@ Everything in the repository is written in English, and the tests in Python.
 Needs Copier, git and, for the second one, Docker:
 
 ```bash
-tests/test_template.py
-tests/test_odoo.py 19.0
+tests/run.py
+tests/run.py 19.0
 ```
 
-- `test_template.py` checks what is generated, that `repos.py` finds and clones the
-  repositories, and the update from the last published version.
-- `test_odoo.py` starts an environment with modules of two repositories, opens Odoo and changes
-  the code. It uses a free port and its own names, and deletes everything at the end.
+- The first one takes seconds: what is generated for each environment and its update, the order of the code, and each
+  module, with every step of a command failing.
+- The second one uses the commands with a real Odoo: it works in development, and creates,
+  saves, breaks and recovers a production, also in a new server. It uses a free port and its own
+  names, and deletes everything at the end.
 
 Both use the files as they are, without committing. The CI runs them in each pull request and
 on `main`, the second one in 18.0, 19.0 and 20.0.
+
+## Change the code
+
+[ARCHITECTURE](ARCHITECTURE.md#the-code) says where each thing goes, and a test checks it. It
+has to work in Python 3.9 without other libraries, because it runs in the server as it is.
+
+A file that only one environment uses is left out of the other in `_exclude`, in `copier.yml`. A
+test checks that no file of one reaches the other.
 
 ## Publish a version
 
@@ -45,6 +54,6 @@ version, so this goes after the release:
 
 ```bash
 mkdir -p examples/v0.2.0 && cd examples/v0.2.0
-copier copy --defaults -r v0.2.0 gh:Flujen/odoo-env my-env
-echo "OCA/server-env" >> my-env/repos.txt
+copier copy --defaults -r v0.2.0 -d environment=development gh:Flujen/odoo-env development
+copier copy --defaults -r v0.2.0 -d environment=production gh:Flujen/odoo-env production
 ```

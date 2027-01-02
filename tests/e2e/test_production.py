@@ -1,0 +1,156 @@
+"""The life of a production: it is created, saved, broken and recovered, also in a new server."""
+
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+import common
+from common import CONTROLLER, OdooCase, append, commit, output
+
+
+class TestProduction(OdooCase):
+    environment = "production"
+
+    def setUp(self):
+        super().setUp()
+        self.name = self.env.name
+        self.addCleanup(self.clean)
+        self.origin = self.remote("Flujen", "mine", common.ODOO_VERSION, "my_module")
+        (self.origin / "my_module/__init__.py").write_text("from . import main\n")
+        (self.origin / "my_module/main.py").write_text(CONTROLLER)
+        (self.origin / "requirements.txt").write_text("pyfiglet<1\n")
+        commit(self.origin)
+        append(self.env / "repos.txt", "Flujen/mine\n")
+
+    def clean(self):
+        for kind, *remove in (("container", "rm", "--force", "--volumes"), ("volume", "rm"),
+                              ("network", "rm")):
+            found = output("docker", kind, "ls", *(["--all"] if kind == "container" else []),
+                           "--quiet", "--filter", f"label=com.docker.compose.project={self.name}")
+            if found[1].split():
+                output("docker", kind, *remove, *found[1].split())
+        self.remove_images()
+
+    def remove_images(self):
+        images = output("docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}",
+                        self.name)[1].split()
+        if images:
+            output("docker", "image", "rm", "--force", *images)
+
+    def assert_fails(self, expected, *arguments, **options):
+        status, log = self.make(self.env, *arguments, **options)
+        self.assertNotEqual(0, status, log)
+        self.assertIn(expected, log)
+
+    def sql(self, query, database="postgres"):
+        status, log = output("docker", "exec", f"{self.name}-db-1", "psql", "-U",
+                             "odoo", "-d", database, "-Atc", query)
+        self.assertEqual(0, status, log)
+        return log.split("\n")[:-1]
+
+    def databases(self):
+        return self.sql("SELECT datname FROM pg_database WHERE datname LIKE 'odoo\\_%'")
+
+    @property
+    def database(self):
+        return self.databases()[0]
+
+    def restore(self, backup, name=""):
+        """What a person answers to go back to it."""
+        backups = sorted((path.name for path in (self.env / "backups").iterdir()), reverse=True)
+        return f"{backups.index(backup) + 1}\n{name}\n"
+
+    def assert_client_works(self, company):
+        self.wait_for("/ping", "one pyfiglet")
+        odoo = self.session(self.password)
+        self.assertEqual(company, odoo("res.company", "read", [1], ["name"])[0]["name"])
+        # The attached files too, that are not in the database
+        self.wait_for(f"/web/content/{self.file}", "hola")
+        self.assertEqual(1, len(self.databases()))
+
+    def interrupt_while_loading(self, backup):
+        command = subprocess.Popen(
+            [sys.executable, "-m", "odoo_env.main.production", "restore"], cwd=self.env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env={**os.environ, "PYTHONPATH": "src", "ENV_NAME": self.name,
+                 "ODOO_VERSION": common.ODOO_VERSION, "ODOO_PORT": self.port,
+                 "REPOS_URL": f"file://{self.work}/remotes"})
+        command.stdin.write(self.restore(backup, self.name).encode())
+        command.stdin.flush()
+        limit = time.monotonic() + 120
+        while len(self.databases()) < 2 and time.monotonic() < limit:
+            time.sleep(0.2)
+        self.assertEqual(2, len(self.databases()), "it did not start to load")
+        command.send_signal(signal.SIGTERM)
+        log = command.communicate(timeout=180)[0].decode()
+        self.assertNotEqual(0, command.returncode)
+        self.assertIn("Interrupted", log)
+
+    def test_is_created_saved_and_recovered(self):
+        self.assert_fails("There is no production yet", "backup")
+        self.assert_fails("There is no production yet", "up")
+        log = self.assert_make("init")
+        self.password = log.split("Password: ")[1].split()[0]
+        self.assert_fails("Production already exists", "init")
+        self.assert_make("up")
+        self.assertIsNone(self.session("admin"))
+        odoo = self.session(self.password)
+        self.assertEqual([], odoo("ir.module.module", "search", [["demo", "=", True]]))
+        self.install(odoo, "my_module")
+        self.assertEqual(0o600, (self.env / ".env").stat().st_mode & 0o777)
+        content = "raw" if common.ODOO_VERSION == "20.0" else "datas"
+        self.file = odoo("ir.attachment", "create",
+                         [{"name": "a.txt", "public": True, content: "aG9sYQ=="}])[0]
+        odoo("res.company", "write", [1], {"name": "Before"})
+
+        backup = self.assert_make("backup").split()[-1]
+        release = json.loads((self.env / "backups" / backup / "release.json").read_text())
+        self.assertEqual(["pyfiglet==0.8.post1"], release["libraries"])
+
+        # Time goes on: other data, other code and other libraries
+        odoo("res.company", "write", [1], {"name": "After"})
+        (self.origin / "my_module/main.py").write_text(CONTROLLER.replace("one", "two"))
+        (self.origin / "requirements.txt").write_text("pyfiglet>=1\n")
+        commit(self.origin)
+
+        # Nothing of this touches production
+        damaged = self.env / "backups/2020-01-01_000000"
+        shutil.copytree(self.env / "backups" / backup, damaged)
+        os.truncate(damaged / "data.zip", 100_000)
+        self.assert_fails("it is damaged", "restore",
+                          text=self.restore(damaged.name, self.name))
+        shutil.rmtree(damaged)
+        self.assert_fails("Cancelled", "restore", text=self.restore(backup, "other"))
+        self.assert_fails("Cancelled", "restore", text="9\n")
+        with open(self.env / ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            for command in ("backup", "stop", "down"):
+                self.assert_fails("Another command is working", command)
+        self.interrupt_while_loading(backup)
+        self.assert_client_works("After")
+        for command in ("stop", "down"):
+            self.assert_make(command)
+            self.assert_make("up")
+            self.assert_client_works("After")
+
+        # Without its image, the code is built again as it was
+        self.remove_images()
+        log = self.assert_make("restore", text=self.restore(backup, self.name))
+        self.assert_client_works("Before")
+        saved = log.split("is in the backup ")[1].split()[0]
+
+        # The server is lost, and only the backups are left
+        backups = self.work / "backups"
+        shutil.move(self.env / "backups", backups)
+        self.clean()
+        shutil.rmtree(self.env)
+        self.env = self.new_env(self.name, common.ODOO_VERSION, self.environment)
+        shutil.move(backups, self.env / "backups")
+        self.assert_make("restore", text=self.restore(saved))
+        self.assert_client_works("After")
+        self.assertIn(f"restore backup={saved}", (self.env / "history.log").read_text())

@@ -1,7 +1,13 @@
-# Written by repos.py
+# Written by make
 /compose.override.yaml
 /requirements.txt
 /repos/
+/.lock
+
+# Only in production
+/backups/
+/production.json
+/history.log
 
 .env
 __pycache__/
