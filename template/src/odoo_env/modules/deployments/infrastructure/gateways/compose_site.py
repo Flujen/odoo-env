@@ -32,6 +32,11 @@ class ComposeSite:
     def stop(self) -> None:
         self._compose("stop", "odoo")
 
+    def is_running(self) -> bool:
+        # One that fails and starts again all the time is also meant to be running
+        return bool(self._compose("ps", "--status", "running", "--status", "restarting",
+                                  "--quiet", "odoo").strip())
+
     def _shows_login(self) -> bool:
         # Odoo redirects forever without cookies
         opener = urllib.request.build_opener(

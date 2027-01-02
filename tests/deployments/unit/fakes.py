@@ -5,10 +5,15 @@ from odoo_env.modules.deployments.application.interactors.initialize import Init
 from odoo_env.modules.deployments.application.interactors.restore import Restore
 from odoo_env.modules.deployments.application.ports.output.code import Code
 from odoo_env.modules.deployments.domain.release import Production, Release
+from odoo_env.shared.failure import Failure
 
 OLD = Release("2027-01-01_010000", "odoo@sha256:" + "a" * 64, {"Flujen/mine": "1" * 40}, ())
 NOW = Release("2027-01-02_010000", "odoo@sha256:" + "b" * 64, {"Flujen/mine": "2" * 40}, ())
 CURRENT = Production(NOW, "odoo_now")
+
+
+def refuse(log):
+    raise Failure("CANCELLED")
 
 
 class Server:
@@ -21,6 +26,7 @@ class Server:
         self.saved = []
         self.history = []
         self.fetched = None
+        self.started = []
 
     def _step(self, name):
         if name in self.fail:
@@ -69,11 +75,15 @@ class Server:
     def start(self, production):
         assert production.database in self.databases
         self.running = production.database
+        self.started.append(production.database)
         self._step("start")
 
     def stop(self):
         self.running = None
         self._step("stop")
+
+    def is_running(self):
+        return self.running is not None
 
 
 class State:

@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import time
+import zipfile
 
 import common
 from common import CONTROLLER, OdooCase, append, commit, output
@@ -91,6 +92,17 @@ class TestProduction(OdooCase):
         self.assertNotEqual(0, command.returncode)
         self.assertIn("Interrupted", log)
 
+    def break_data(self, file):
+        """Something that PostgreSQL does not accept, in the middle of a file that is whole."""
+        with zipfile.ZipFile(file) as archive:
+            content = {name: archive.read(name) for name in archive.namelist()}
+        before, table, after = content["dump.sql"].partition(b"\nCOPY public.res_lang (")
+        self.assertTrue(table)
+        content["dump.sql"] = before + table + after.replace(b"\n", b"\nbroken\n", 1)
+        with zipfile.ZipFile(file, "w") as archive:
+            for name, data in content.items():
+                archive.writestr(name, data)
+
     def test_is_created_saved_and_recovered(self):
         self.assert_fails("There is no production yet", "backup")
         self.assert_fails("There is no production yet", "up")
@@ -138,6 +150,19 @@ class TestProduction(OdooCase):
             self.assert_make("up")
             self.assert_client_works("After")
 
+        # Nor does one that only loads in part, and what was stopped is not started
+        self.assert_make("stop")
+        broken = self.env / "backups/2020-01-01_000001"
+        shutil.copytree(self.env / "backups" / backup, broken)
+        self.break_data(broken / "data.zip")
+        self.assert_fails("COPY res_lang, line 1", "restore",
+                          text=self.restore(broken.name, self.name))
+        shutil.rmtree(broken)
+        running = output("docker", "ps", "--quiet", "--filter", f"name={self.name}-odoo")
+        self.assertEqual((0, ""), running)
+        self.assert_make("up")
+        self.assert_client_works("After")
+
         # Without its image, the code is built again as it was
         self.remove_images()
         log = self.assert_make("restore", text=self.restore(backup, self.name))
@@ -154,3 +179,9 @@ class TestProduction(OdooCase):
         self.assert_make("restore", text=self.restore(saved))
         self.assert_client_works("After")
         self.assertIn(f"restore backup={saved}", (self.env / "history.log").read_text())
+
+        # The database is lost: what runs cannot be saved nor started, only replaced
+        self.sql(f'DROP DATABASE "{self.database}" WITH (FORCE)')
+        log = self.assert_make("restore", text=self.restore(saved, f"{self.name}\n{self.name}"))
+        self.assertIn("could not be backed up", log)
+        self.assert_client_works("After")

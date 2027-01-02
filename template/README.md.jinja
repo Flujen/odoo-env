@@ -47,8 +47,9 @@ of the system that a module needs goes in the `Dockerfile`, before `make init`.
 
 - **It starts on its own** when the server does, unless it was stopped.
 - **Restoring brings back the data and also the code** of that moment, and leaves it started.
-  First it saves what there was, and if something fails production goes on as it was. It needs
-  free space for another copy of the data.
+  First it saves what there was, and if something fails production goes on as it was, also if it
+  was stopped. If it cannot be saved, it asks before going on. It needs free space for another
+  copy of the data.
 - **In a new server**, copy the folder of a backup to `backups/` and restore it, without
   `make init`.
 - **Backups are not deleted on their own:** delete the folders you do not need.

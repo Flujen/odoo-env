@@ -20,6 +20,8 @@ class Site(Protocol):
 
     def stop(self) -> None: ...
 
+    def is_running(self) -> bool: ...
+
 
 class State(Protocol):
     """Which production is in use."""

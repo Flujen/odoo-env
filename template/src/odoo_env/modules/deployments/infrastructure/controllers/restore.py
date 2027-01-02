@@ -19,15 +19,7 @@ class RestoreController:
         backup_id = self._choose()
         if self._interactor.replaces_production():
             self._confirm(f"The data and the code of production go back to {backup_id}.")
-        try:
-            restored = self._interactor.restore(backup_id)
-        except Failure as failure:
-            if failure.reason != "CURRENT_NOT_SAVED":
-                raise
-            print(failure.details.get("log", ""))
-            self._confirm("What runs now could not be backed up. Its database is kept in the "
-                          "server if you go on.")
-            restored = self._interactor.restore(backup_id, save_current=False)
+        restored = self._interactor.restore(backup_id, self._confirm_unsaved)
         self._show(restored, backup_id)
 
     def _choose(self) -> str:
@@ -51,6 +43,11 @@ class RestoreController:
     def _confirm(self, warning: str) -> None:
         if self._answer(f"{warning}\nWrite {self._name} to go on: ") != self._name:
             raise Failure("CANCELLED")
+
+    def _confirm_unsaved(self, log: str) -> None:
+        print(log)
+        self._confirm("What was running could not be backed up. Its database is kept in the "
+                      "server if you go on.")
 
     def _show(self, restored: Restored, backup_id: str) -> None:
         print(f"Production is as in {backup_id}, at {self._url}")
