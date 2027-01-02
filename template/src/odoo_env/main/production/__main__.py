@@ -15,6 +15,9 @@ from odoo_env.platform.lock import only_one
 TEXTS = {
     **BACKUPS,
     **DEPLOYMENTS,
+    "PASSWORD_LOST": "DB_PASSWORD is missing in .env, and the database only opens with the one it "
+                     "had. Nothing was changed. Write it there again: if production is running, "
+                     "this shows it: docker compose exec db printenv POSTGRES_PASSWORD",
     "BUSY": "Another command is working in production. Nothing was changed.",
 }
 
@@ -31,6 +34,7 @@ def run() -> None:
             production.compose(command)
             print("Production is stopped. Start it with make up")
         else:
+            production.prepare()
             getattr(production, command).run()
 
 

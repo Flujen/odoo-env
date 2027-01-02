@@ -8,6 +8,8 @@ STEPS = {
     "START": "Starting Odoo and waiting until it opens",
 }
 
+HISTORY_NOT_WRITTEN = "WARNING: This could not be written in the history ({error}): {line}"
+
 TEXTS = {
     "ALREADY_INITIALIZED": "Production already exists. Nothing was changed.",
     "CANCELLED": "Cancelled. Nothing was changed.",

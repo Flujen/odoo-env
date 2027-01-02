@@ -26,8 +26,9 @@ In the server, with this folder cloned there:
    make up
    ```
 
-It is at <http://localhost:8069>, only reachable from the server. To use another port, write
-`ODOO_PORT=8070` in a file named `.env`. The modules are installed from Apps, in Odoo.
+It is at <http://localhost:8069>, only reachable from the server. To use another port, add the
+line `ODOO_PORT=8070` to the file `.env`, and keep the ones it has: one is the password of the
+database. The modules are installed from Apps, in Odoo.
 
 The code is the latest of the branch `{{ odoo_version }}` of each repository on the day of
 `make init`, and it is inside the image: changing a file in the server changes nothing. A package

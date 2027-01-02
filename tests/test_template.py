@@ -56,6 +56,18 @@ class TestTemplate(TemplateCase):
         self.assertIn("There are no backups yet", self.make_without_docker(env, "restore")[1])
         self.assertEqual("", self.asked())
 
+    def test_does_not_invent_the_password_of_a_database_that_exists(self):
+        env = self.new_env("production", "19.0", "production")
+        (env / "production.json").write_text("{}")
+        (env / ".env").write_text("ODOO_PORT=8070\n")
+        for command in ("up", "backup", "restore"):
+            self.assertIn("DB_PASSWORD is missing", self.make_without_docker(env, command)[1])
+        self.assertEqual("ODOO_PORT=8070\n", (env / ".env").read_text())
+        self.assertEqual("", self.asked())
+        # It can always be stopped
+        self.assertEqual(0, self.make_without_docker(env, "stop")[0])
+        self.assertEqual("compose stop\n", self.asked())
+
     def test_logs_of_one_or_all(self):
         env = self.new_env("env", "19.0")
         for arguments, expected in (((), ""), (("odoo",), "odoo"), (("db",), "db")):

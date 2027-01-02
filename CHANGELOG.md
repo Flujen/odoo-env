@@ -19,6 +19,17 @@ Fixes of `make backup`:
 - A backup is on the disk before the restore deletes what it replaces, also if the power goes out.
 - `backups/` is closed to the other users of the server also when it was made by hand.
 
+Fixes of `make init` and `make up`:
+
+- If `.env` loses the password of the database, the commands stop and say how to recover it. Before,
+  they invented another one and Odoo could not open its database.
+- `make up` builds again the image of production if it was deleted, for example to make space.
+- An image is built again with the same indexes of libraries of `requirements.txt`, also private
+  ones.
+- Production is created with the latest Odoo of its version, not with an old one that the server
+  had. It needs internet, as it already did for the code.
+- If `history.log` cannot be written, it is a warning. Before, the password of `admin` was lost.
+
 ## v0.2.0 - 01-02-2027
 
 - A new question chooses the environment: `development` or `production`. Each one gets its own

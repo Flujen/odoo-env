@@ -162,6 +162,15 @@ class TestProduction(OdooCase):
         (self.origin / "requirements.txt").write_text("pyfiglet>=1\n")
         commit(self.origin)
 
+        # Someone writes the port over the password
+        password = (self.env / ".env").read_text()
+        (self.env / ".env").write_text(f"ODOO_PORT={self.port}\n")
+        self.assert_fails("DB_PASSWORD is missing", "backup")
+        shown = output("docker", "compose", "exec", "db", "printenv", "POSTGRES_PASSWORD",
+                       cwd=self.env)
+        self.assertEqual((0, password), (shown[0], f"DB_PASSWORD={shown[1]}"))
+        (self.env / ".env").write_text(password)
+
         # Nothing of this touches production
         damaged = self.env / "backups/2020-01-01_000000"
         shutil.copytree(self.env / "backups" / backup, damaged)
@@ -179,6 +188,9 @@ class TestProduction(OdooCase):
         self.assert_client_works("After")
         for command in ("stop", "down"):
             self.assert_make(command)
+            if command == "down":
+                # Someone makes space. What runs is built again as it was, and not with what is new
+                self.remove_images()
             self.assert_make("up")
             self.assert_client_works("After")
 

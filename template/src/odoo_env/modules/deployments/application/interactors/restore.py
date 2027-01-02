@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+from odoo_env.modules.deployments.application.image import prepare_image
 from odoo_env.modules.deployments.application.ports.output.backups import Backups
 from odoo_env.modules.deployments.application.ports.output.code import CodeSource
 from odoo_env.modules.deployments.application.ports.output.images import Images
@@ -55,11 +56,7 @@ class Restore:
         release = self._backups.release(backup_id)
         current = self._state.current()
         was_running = self._site.is_running()
-        if not self._images.exists(release):
-            self._progress.step("FETCH_CODE")
-            code = self._code.fetch(release.commits)
-            self._progress.step("BUILD_IMAGE")
-            self._images.rebuild(release, code)
+        prepare_image(release, self._images, self._code, self._progress)
         new = new_production(release, self._new_id())
         saved_as = ""
         try:

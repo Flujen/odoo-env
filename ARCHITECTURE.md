@@ -93,10 +93,11 @@ src/odoo_env/
 
 ## How production works
 
-**Init:** downloads the latest code, builds an image with it and creates a database, with a random
-password for `admin`. It does not start it.
+**Init:** downloads the latest code and the latest Odoo of its version, builds an image with them
+and creates a database, with a random password for `admin`. It does not start it.
 
-**Up:** starts that image with that database, and waits until the page to enter opens.
+**Up:** starts that image with that database, and waits until the page to enter opens. If the image
+is not in the server, it is built again from the release, as a restore does.
 
 **Stop and down:** the ones of Docker Compose, but they wait for no other command to be working.
 
