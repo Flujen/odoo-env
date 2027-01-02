@@ -30,7 +30,7 @@ class Restore:
     """Goes back to the data and the code of a backup.
 
     Production is not touched until the backup is loaded in another database, and comes back
-    as it was if anything fails.
+    as it was if anything fails: started only if it was.
     """
 
     def __init__(self, backups: Backups, code: CodeSource, images: Images,
@@ -49,10 +49,12 @@ class Restore:
     def replaces_production(self) -> bool:
         return self._state.current() is not None
 
-    def restore(self, backup_id: str, save_current: bool = True) -> Restored:
+    def restore(self, backup_id: str, confirm_unsaved: Callable[[str], None]) -> Restored:
+        """When what runs now cannot be saved, asks with the reason. It raises to stop there."""
         self._progress.step("CHECK_BACKUP")
         release = self._backups.release(backup_id)
         current = self._state.current()
+        was_running = self._site.is_running()
         if not self._images.exists(release):
             self._progress.step("FETCH_CODE")
             code = self._code.fetch(release.commits)
@@ -66,27 +68,28 @@ class Restore:
             if current:
                 # From here nobody writes data that would be lost
                 self._site.stop()
-                if save_current:
-                    self._progress.step("BACK_UP")
-                    saved_as = self._save(current)
+                self._progress.step("BACK_UP")
+                saved_as = self._save(current, confirm_unsaved)
             self._progress.step("START")
             self._state.set(new)
             self._site.start(new)
         except BaseException as error:  # Also when it is interrupted
-            self._go_back(error, current, new)
+            self._go_back(error, current, was_running, new)
             raise
         self._history.add("restore", new, backup_id)
         return Restored(new, saved_as, self._drop_replaced(current, saved_as))
 
-    def _save(self, current: Production) -> str:
+    def _save(self, current: Production, confirm_unsaved: Callable[[str], None]) -> str:
         try:
             return self._backups.create(current)
         except Failure as failure:
-            raise Failure("CURRENT_NOT_SAVED", log=failure.details.get("log", "")) from failure
+            # Asked here and not after going back: it may be broken and not even start
+            confirm_unsaved(failure.details.get("log", failure.reason))
+            return ""
 
-    def _go_back(self, error: BaseException, current: Production | None,
+    def _go_back(self, error: BaseException, current: Production | None, was_running: bool,
                  new: Production) -> None:
-        start = (lambda: self._site.start(current)) if current else self._site.stop
+        start = (lambda: self._site.start(current)) if current and was_running else self._site.stop
         undo(error, lambda: self._state.set(current), start,
              lambda: self._databases.drop(new))
 

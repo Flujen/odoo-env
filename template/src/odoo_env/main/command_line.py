@@ -9,6 +9,7 @@ from typing import Callable
 
 from odoo_env.modules.repositories.infrastructure.texts import TEXTS as REPOSITORIES
 from odoo_env.shared.failure import Failure
+from odoo_env.shared.interruptions import INTERRUPTIONS
 
 COMMON = {
     **REPOSITORIES,
@@ -16,7 +17,6 @@ COMMON = {
     "INVALID_SETTING": "{name} is missing or not valid.",
     "TOOL_MISSING": "{tool} is not installed.",
 }
-INTERRUPTIONS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
 def interrupt(*_: object) -> None:

@@ -65,7 +65,7 @@ src/odoo_env/
 │       │   ├── ports/            what it needs, without saying who does it
 │       │   └── interactors/      one file for each command
 │       └── infrastructure/   how each step is done, and what the person reads
-├── shared/               errors
+├── shared/               errors and interruptions
 ├── platform/             runs docker, git and odoo
 └── main/                 reads the configuration and joins everything
     ├── development/          the command of development
@@ -107,10 +107,11 @@ a backup. `release.json` goes with it.
 
 1. Checks the backup, and builds its image again if it is not in the server: the same commits,
    Odoo and versions of the libraries.
-2. Loads it in a new database while production goes on.
-3. Stops Odoo, saves what there was, and starts with the new database.
-4. If it does not open, starts again the one before. If it does, deletes the old database, that
-   is already in a backup.
+2. Loads it in a new database while production goes on. The first error of PostgreSQL stops it.
+3. Stops Odoo, saves what there was, and starts with the new database. If it cannot be saved, it
+   asks before going on, and the old database stays in the server.
+4. If it does not open, goes back to the one before, and starts it if it was running. If it does,
+   deletes the old database, when it is already in a backup.
 
 `production.json` says which release and which database are in use.
 
@@ -126,6 +127,7 @@ a backup. `release.json` goes with it.
 | Clean Architecture, with more files        | The folder says the subject and the layer, and each failure is tested without Docker |
 | Own commands and not `odooctl`             | In our test a failed deploy left production down                 |
 | The page to enter says if Odoo works       | `/web/health` answers even when no page opens                    |
+| The `psql` that loads a backup is an own one | The one that Odoo calls goes on after an error, and Odoo says that it went well |
 | Odoo is fixed by the content of its image  | `odoo:19.0` is a different one each week                          |
 | The configuration is written by a command  | The folders change with each environment, and 18.0 does not accept `*` in their path |
 | The libraries are in the image              | They are installed once, not each time it starts                 |

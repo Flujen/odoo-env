@@ -2,6 +2,17 @@
 
 Versions follow [SemVer](https://semver.org/). A published tag never moves.
 
+## Unreleased
+
+Fixes of `make restore`:
+
+- A backup that loads only in part is not accepted. Before, the restore could end well with data
+  missing.
+- It works when what runs now is broken: it asks before going on without saving it, instead of
+  trying to start it again first.
+- Going back after a failure is not interrupted, not even with Ctrl-C.
+- If it fails, production is only started again if it was running.
+
 ## v0.2.0 - 01-02-2027
 
 - A new question chooses the environment: `development` or `production`. Each one gets its own

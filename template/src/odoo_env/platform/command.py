@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import IO
 
 from odoo_env.shared.failure import Failure
+from odoo_env.shared.interruptions import are_ignored
 
 
 class Command:
@@ -25,7 +26,8 @@ class Command:
             result = subprocess.run(
                 [*self._command, *arguments], cwd=self._cwd, stderr=subprocess.PIPE,
                 stdout=stdout or subprocess.PIPE, env={**os.environ, **self._env, **(env or {})},
-                **source)
+                # Docker listens to Ctrl-C even when it is told not to: this keeps it away
+                start_new_session=are_ignored(), **source)
         except FileNotFoundError:
             raise Failure("TOOL_MISSING", tool=self._command[0]) from None
         output = (result.stdout or b"").decode("utf-8", "replace")
