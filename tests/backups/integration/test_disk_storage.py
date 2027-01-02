@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import common  # noqa: F401
 from odoo_env.modules.backups.application.interactors.create_backup import CreateBackupInteractor
@@ -65,6 +66,18 @@ class TestDiskStorage(unittest.TestCase):
                 with self.assertRaises((Failure, KeyboardInterrupt)):
                     self.create(data)
                 self.assertEqual([], list(self.root.iterdir()))
+
+    def test_what_the_disk_does_not_have_is_not_a_backup(self):
+        with mock.patch("os.fsync", side_effect=OSError("full")), self.assertRaises(OSError):
+            self.create(zip_of(COMPLETE))
+        self.assertEqual([], list(self.root.iterdir()))
+
+    def test_closes_a_folder_made_by_hand(self):
+        for use in (self.read.ids, lambda: self.create(zip_of(COMPLETE))):
+            self.root.mkdir(exist_ok=True)
+            self.root.chmod(0o755)
+            use()
+            self.assertEqual(0o700, self.root.stat().st_mode & 0o777)
 
     def test_stops_a_backup_damaged_later(self):
         self.create(zip_of(COMPLETE))

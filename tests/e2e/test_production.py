@@ -1,5 +1,6 @@
 """The life of a production: it is created, saved, broken and recovered, also in a new server."""
 
+import base64
 import fcntl
 import json
 import os
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 import common
 from common import CONTROLLER, OdooCase, append, commit, output
@@ -71,7 +73,8 @@ class TestProduction(OdooCase):
         odoo = self.session(self.password)
         self.assertEqual(company, odoo("res.company", "read", [1], ["name"])[0]["name"])
         # The attached files too, that are not in the database
-        self.wait_for(f"/web/content/{self.file}", "hola")
+        for file, content in self.files.items():
+            self.wait_for(f"/web/content/{file}", content)
         self.assertEqual(1, len(self.databases()))
 
     def interrupt_while_loading(self, backup):
@@ -91,6 +94,36 @@ class TestProduction(OdooCase):
         log = command.communicate(timeout=180)[0].decode()
         self.assertNotEqual(0, command.returncode)
         self.assertIn("Interrupted", log)
+
+    def attach(self, odoo, text):
+        content = "raw" if common.ODOO_VERSION == "20.0" else "datas"
+        file = odoo("ir.attachment", "create", [{
+            "name": "a.txt", "public": True,
+            content: base64.b64encode(text.encode()).decode()}])[0]
+        self.files[file] = text
+
+    def back_up_while(self, action):
+        """Does it when Odoo has copied the attached files and not the database: it reads this
+        table in between."""
+        database = self.database
+        lock = subprocess.Popen(
+            ["docker", "exec", "-i", f"{self.name}-db-1", "psql", "-U", "odoo", "-d", database,
+             "-At"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        lock.stdin.write(b"BEGIN; LOCK TABLE ir_module_module; SELECT 1;\n")
+        lock.stdin.flush()
+        while lock.stdout.readline().strip() != b"1":
+            self.assertIsNone(lock.poll())
+        with ThreadPoolExecutor() as pool:
+            backup = pool.submit(self.assert_make, "backup")
+            try:
+                limit = time.monotonic() + 60
+                while self.sql("SELECT count(*) FROM pg_locks WHERE NOT granted") == ["0"]:
+                    self.assertLess(time.monotonic(), limit, "it did not start to copy")
+                    time.sleep(0.2)
+                action()
+            finally:
+                lock.communicate(b"COMMIT;\n", timeout=30)
+            return backup.result().split()[-1]
 
     def break_data(self, file):
         """Something that PostgreSQL does not accept, in the middle of a file that is whole."""
@@ -115,12 +148,11 @@ class TestProduction(OdooCase):
         self.assertEqual([], odoo("ir.module.module", "search", [["demo", "=", True]]))
         self.install(odoo, "my_module")
         self.assertEqual(0o600, (self.env / ".env").stat().st_mode & 0o777)
-        content = "raw" if common.ODOO_VERSION == "20.0" else "datas"
-        self.file = odoo("ir.attachment", "create",
-                         [{"name": "a.txt", "public": True, content: "aG9sYQ=="}])[0]
+        self.files = {}
+        self.attach(odoo, "hello")
         odoo("res.company", "write", [1], {"name": "Before"})
 
-        backup = self.assert_make("backup").split()[-1]
+        backup = self.back_up_while(lambda: self.attach(odoo, "late"))
         release = json.loads((self.env / "backups" / backup / "release.json").read_text())
         self.assertEqual(["pyfiglet==0.8.post1"], release["libraries"])
 
@@ -176,7 +208,9 @@ class TestProduction(OdooCase):
         shutil.rmtree(self.env)
         self.env = self.new_env(self.name, common.ODOO_VERSION, self.environment)
         shutil.move(backups, self.env / "backups")
+        (self.env / "backups").chmod(0o755)
         self.assert_make("restore", text=self.restore(saved))
+        self.assertEqual(0o700, (self.env / "backups").stat().st_mode & 0o777)
         self.assert_client_works("After")
         self.assertIn(f"restore backup={saved}", (self.env / "history.log").read_text())
 

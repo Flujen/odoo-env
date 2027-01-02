@@ -100,8 +100,9 @@ password for `admin`. It does not start it.
 
 **Stop and down:** the ones of Docker Compose, but they wait for no other command to be working.
 
-**Backup:** Odoo writes its database and files in a zip. It is read whole, and only then it is
-a backup. `release.json` goes with it.
+**Backup:** Odoo writes its database and files in a zip, without stopping. The files that someone
+attached meanwhile are added. It is read whole and written to the disk, and only then it is a
+backup. `release.json` goes with it. Only the user that runs the commands can open `backups/`.
 
 **Restore:**
 
@@ -127,6 +128,7 @@ a backup. `release.json` goes with it.
 | Clean Architecture, with more files        | The folder says the subject and the layer, and each failure is tested without Docker |
 | Own commands and not `odooctl`             | In our test a failed deploy left production down                 |
 | The page to enter says if Odoo works       | `/web/health` answers even when no page opens                    |
+| A backup adds the files that Odoo left out | Odoo copies them before the database: what is attached in between would be lost, and stopping it for each backup is worse |
 | The `psql` that loads a backup is an own one | The one that Odoo calls goes on after an error, and Odoo says that it went well |
 | Odoo is fixed by the content of its image  | `odoo:19.0` is a different one each week                          |
 | The configuration is written by a command  | The folders change with each environment, and 18.0 does not accept `*` in their path |

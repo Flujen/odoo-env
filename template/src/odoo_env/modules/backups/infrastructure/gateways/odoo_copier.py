@@ -5,6 +5,28 @@ from pathlib import Path
 from odoo_env.modules.backups.application.ports.input.backups import Site
 from odoo_env.shared.runner import Runner
 
+# Odoo copies the attached files first and the database later. What someone attaches in between is
+# in the database without its file, or with half of it: this adds it to the zip
+ADD_FILES = """
+import sys, zipfile
+from pathlib import Path
+data, folder = sys.argv[1], Path(sys.argv[2])
+with zipfile.ZipFile(data, "a", zipfile.ZIP_DEFLATED) as archive:
+    sizes = {file.filename: file.file_size for file in archive.infolist()}
+    for path in folder.rglob("*"):
+        name = f"filestore/{path.relative_to(folder).as_posix()}"
+        try:
+            # Of two with the same name, the last one is the one that is read
+            if path.is_file() and sizes.get(name) != path.stat().st_size:
+                archive.write(path, name)
+        except FileNotFoundError:
+            pass  # Odoo deletes the ones that nothing uses
+"""
+DUMP = """
+odoo db dump "$0" /tmp/data.zip >&2 || exit 1
+python3 -c "$1" /tmp/data.zip "/var/lib/odoo/filestore/$0" >&2 || exit 1
+cat /tmp/data.zip
+"""
 # Odoo loads the data with a psql that goes on after an error, and then says that it went well.
 # This one stops, and keeps the reason. It needs the lines "restrict" of the dump out: Odoo adds
 # its own, and psql takes the second one as an error
@@ -33,7 +55,8 @@ class OdooCopier:
 
     def dump(self, site: Site, file: Path) -> None:
         with open(file, "wb") as output:
-            self._odoo("db", "dump", site.database, image=site.image, stdout=output)
+            self._odoo("-c", DUMP, site.database, ADD_FILES, image=site.image, entrypoint="sh",
+                       stdout=output)
 
     def load(self, site: Site, file: Path) -> None:
         # By the input: the user of the container may not be allowed to read the file.
