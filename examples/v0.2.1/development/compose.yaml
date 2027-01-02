@@ -1,0 +1,42 @@
+# Development only: the passwords are not secret and the data can be deleted.
+# make init writes the rest in compose.override.yaml: the modules and the configuration.
+name: development
+
+x-service: &service
+  logging:
+    # Without a limit the log fills the disk
+    options:
+      max-size: 20m
+      max-file: "5"
+
+services:
+  odoo:
+    <<: *service
+    build: .
+    command: odoo --dev=all
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Only from this computer
+      - "127.0.0.1:${ODOO_PORT:-8069}:8069"
+    volumes:
+      - odoo:/var/lib/odoo
+
+  db:
+    <<: *service
+    image: postgres:17
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo
+      POSTGRES_DB: postgres
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U odoo
+      interval: 2s
+      retries: 30
+
+volumes:
+  odoo:
+  db:
