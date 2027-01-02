@@ -15,6 +15,32 @@ from concurrent.futures import ThreadPoolExecutor
 import common
 from common import CONTROLLER, OdooCase, append, commit, output
 
+# Tries it in each folder where Python and Odoo look for code
+WRITE_CODE = """
+import os, site, sys
+import odoo
+from odoo.modules.module import initialize_sys_path
+odoo.tools.config.parse_config([])
+initialize_sys_path()
+# The last one is in the configuration, and Odoo skips it only because it is empty
+folders = {*sys.path, *odoo.addons.__path__, odoo.tools.config.addons_data_dir,
+           "/mnt/extra-addons"} - {""}
+assert "/mnt/repos/mine" in folders, folders
+if site.ENABLE_USER_SITE:
+    folders.add(site.getusersitepackages())
+done = []
+for folder in folders:
+    for path in (folder, f"{folder}/my_module"):
+        try:
+            os.makedirs(path, exist_ok=True)
+            os.chmod(path, 0o700)  # Odoo closes its own, and can open it again
+            open(f"{path}/evil.py", "w").close()
+            done.append(path)
+        except OSError:
+            pass
+print(done or "nowhere")
+"""
+
 
 class TestProduction(OdooCase):
     environment = "production"
@@ -67,6 +93,21 @@ class TestProduction(OdooCase):
         """What a person answers to go back to it."""
         backups = sorted((path.name for path in (self.env / "backups").iterdir()), reverse=True)
         return f"{backups.index(backup) + 1}\n{name}\n"
+
+    def assert_is_closed(self):
+        """What someone that gets into Odoo cannot do."""
+        self.assertEqual(["odoo|f"], self.sql(
+            "SELECT rolname, rolsuper FROM pg_roles WHERE rolcanlogin AND rolname = 'odoo'"))
+        for command, expected in (
+                # Run commands in the server of PostgreSQL
+                (("psql", "-d", "postgres", "-c", "COPY (SELECT 1) TO PROGRAM 'true'"),
+                 "permission denied"),
+                # Enter as the one that can, with the password that Odoo has
+                (("psql", "-U", "postgres", "-c", "SELECT 1"), "authentication failed"),
+                # Leave code that runs after a restart
+                (("python3", "-c", WRITE_CODE), "nowhere")):
+            log = output("docker", "exec", f"{self.name}-odoo-1", *command)[1]
+            self.assertIn(expected, log)
 
     def assert_client_works(self, company):
         self.wait_for("/ping", "one pyfiglet")
@@ -148,6 +189,7 @@ class TestProduction(OdooCase):
         self.assertEqual([], odoo("ir.module.module", "search", [["demo", "=", True]]))
         self.install(odoo, "my_module")
         self.assertEqual(0o600, (self.env / ".env").stat().st_mode & 0o777)
+        self.assert_is_closed()
         self.files = {}
         self.attach(odoo, "hello")
         odoo("res.company", "write", [1], {"name": "Before"})

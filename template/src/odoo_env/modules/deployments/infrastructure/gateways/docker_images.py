@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from odoo_env.modules.deployments.application.ports.output.code import Code
 from odoo_env.modules.deployments.domain.release import Release
@@ -11,6 +12,7 @@ from odoo_env.shared.runner import Runner
 
 # The lines of a requirements.txt that say where the libraries are, and not which ones
 PLACES = re.compile(r"\s*(-i|-f|--index-url|--extra-index-url|--find-links|--trusted-host)\b")
+ADDRESS = re.compile(r"[a-z+]+://\S+")
 
 
 class DockerImages:
@@ -32,6 +34,8 @@ class DockerImages:
         # Only what the image adds: the versions that Odoo brings come with it
         own = set(self._libraries(base))
         libraries = tuple(line for line in self._libraries(image) if line not in own)
+        # Now, and not the day that a backup is needed
+        check_addresses(libraries, code.requirements)
         return Release(release_id, base, code.commits, libraries)
 
     def exists(self, release: Release) -> bool:
@@ -42,6 +46,7 @@ class DockerImages:
             return False
 
     def rebuild(self, release: Release, code: Code) -> None:
+        check_addresses(release.libraries, code.requirements)
         places = filter(PLACES.match, code.requirements.splitlines())
         self._build(image_name(self._name, release), release.odoo_image, code.addons,
                     "\n".join([*places, *release.libraries]))
@@ -74,3 +79,22 @@ class DockerImages:
     def _libraries(self, image: str) -> list[str]:
         return self._docker("run", "--rm", "--entrypoint", "pip3", image,
                             "freeze").splitlines()
+
+
+def check_addresses(libraries: tuple[str, ...], requirements: str) -> None:
+    """The release may come from a backup that someone changed: it cannot bring a library from an
+    address that the code does not ask for."""
+    known = {place(address) for address in ADDRESS.findall(requirements)}
+    for library in libraries:
+        address = library.partition(" @ ")[2]
+        if address and place(address) not in known:
+            raise Failure("UNKNOWN_LIBRARY", library=library)
+
+
+def place(address: str) -> tuple[str, ...]:
+    """Without what pip removes or adds: the user, the commit of git and the hash."""
+    parts = urlsplit(address)
+    path = parts.path
+    if "+" in parts.scheme:
+        path = path.rpartition("@")[0] or path
+    return parts.scheme, parts.netloc.rpartition("@")[2], path, parts.query

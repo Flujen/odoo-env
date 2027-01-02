@@ -28,6 +28,11 @@ services:
       PGHOST: db
       PGUSER: odoo
       PGPASSWORD: ${DB_PASSWORD:-}
+      # Odoo also looks for code here, where it can write. It only runs the one of its image
+      PYTHONNOUSERSITE: "1"
+    tmpfs:
+      - /var/lib/odoo/addons:mode=0555
+      - /mnt/extra-addons:mode=0555
 {%- else %}
     build: .
     command: odoo --dev=all
@@ -45,9 +50,17 @@ services:
     <<: *service
     image: postgres:17
     environment:
+{%- if environment == "production" %}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-}
+    configs:
+      # PostgreSQL only runs it when it creates its data
+      - source: roles
+        target: /docker-entrypoint-initdb.d/roles.sql
+{%- else %}
       POSTGRES_USER: odoo
-      POSTGRES_PASSWORD: {% if environment == "production" %}${DB_PASSWORD:-}{% else %}odoo{% endif %}
+      POSTGRES_PASSWORD: odoo
       POSTGRES_DB: postgres
+{%- endif %}
     volumes:
       - db:/var/lib/postgresql/data
     healthcheck:
@@ -58,3 +71,14 @@ services:
 volumes:
   odoo:
   db:
+{%- if environment == "production" %}
+
+configs:
+  roles:
+    content: |
+      -- Odoo creates its databases, but it cannot run commands in the server of PostgreSQL
+      \getenv password POSTGRES_PASSWORD
+      CREATE ROLE odoo LOGIN CREATEDB PASSWORD :'password';
+      -- The one that can do it all only enters from inside the container
+      ALTER ROLE postgres PASSWORD NULL;
+{%- endif %}

@@ -22,7 +22,9 @@ class Release:
                  and re.fullmatch(r"odoo@sha256:[0-9a-f]{64}", self.odoo_image)
                  and all(re.fullmatch(r"[0-9a-f]{40,64}", commit)
                          for commit in self.commits.values())
-                 and all(re.fullmatch(r"\w.*", library) for library in self.libraries))
+                 # An exact version or an address, and never an option of pip
+                 and all(re.fullmatch(r"\w[\w.-]*(={2,3}[\w.!+-]+| @ \S+)", library)
+                         for library in self.libraries))
         if not valid:
             raise Failure("INVALID_RELEASE", release=self.id)
 
