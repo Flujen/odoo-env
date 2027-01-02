@@ -30,6 +30,15 @@ Fixes of `make init` and `make up`:
   had. It needs internet, as it already did for the code.
 - If `history.log` cannot be written, it is a warning. Before, the password of `admin` was lost.
 
+Security of production:
+
+- Odoo enters PostgreSQL with a user that cannot run commands in its server. **A production created
+  with v0.2.0 goes on working, but it keeps the old user:** to change it, restore a backup in a new
+  installation.
+- Odoo cannot change its own code, nor leave other code that runs after a restart.
+- An image that is built again only takes libraries from an address if the `requirements.txt` of
+  its repositories has it. Before, a backup that someone changed could bring any.
+
 ## v0.2.0 - 01-02-2027
 
 - A new question chooses the environment: `development` or `production`. Each one gets its own

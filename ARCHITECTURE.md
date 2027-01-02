@@ -117,6 +117,9 @@ backup. `release.json` goes with it. Only the user that runs the commands can op
 
 `production.json` says which release and which database are in use.
 
+**If someone gets into Odoo:** its user of PostgreSQL only has its own databases, and it runs only
+the code of its image: it cannot write in any folder where Odoo or Python look for code.
+
 ## Decisions
 
 | Decision                                    | Why                                                              |
@@ -131,6 +134,8 @@ backup. `release.json` goes with it. Only the user that runs the commands can op
 | The page to enter says if Odoo works       | `/web/health` answers even when no page opens                    |
 | A backup adds the files that Odoo left out | Odoo copies them before the database: what is attached in between would be lost, and stopping it for each backup is worse |
 | The `psql` that loads a backup is an own one | The one that Odoo calls goes on after an error, and Odoo says that it went well |
+| Odoo has its own user of PostgreSQL        | With the one that the image creates, a module with an injection of SQL runs commands in the server of PostgreSQL |
+| A library from an address must be in the `requirements.txt` of the code | The release of a backup may have been changed, and installing a library runs its code |
 | Odoo is fixed by the content of its image  | `odoo:19.0` is a different one each week                          |
 | The configuration is written by a command  | The folders change with each environment, and 18.0 does not accept `*` in their path |
 | The libraries are in the image              | They are installed once, not each time it starts                 |
@@ -149,6 +154,10 @@ backup. `release.json` goes with it. Only the user that runs the commands can op
 - If the server turns off in the seconds in which a restore changes the database, Odoo may stay
   stopped: `make up` starts it, and no data is lost.
 - Nothing checks the free space before restoring.
+- Backups are not signed: restore only the ones that you trust. One that someone changed can bring
+  other data and the code of another repository.
+- A production created with v0.2.0 keeps the user of PostgreSQL it had, that can do it all. To
+  change it, restore a backup in a new installation.
 - Two environments with the same name in one computer would share their data.
 - There is no command to bring new code to production.
 - A package or a repository added in development has to be added in production too.
