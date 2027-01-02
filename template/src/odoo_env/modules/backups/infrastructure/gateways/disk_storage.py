@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import zipfile
 from pathlib import Path
@@ -21,8 +22,8 @@ class DiskStorage:
     def begin(self, backup: Backup) -> Path:
         if (self._root / backup.id).exists():
             raise Failure("BACKUP_EXISTS", backup=backup.id)
-        # The data of the client: only for the user that runs the commands
-        self._root.mkdir(mode=0o700, exist_ok=True)
+        self._root.mkdir(exist_ok=True)
+        self._close()
         partial = self._partial(backup)
         partial.mkdir(mode=0o700)
         return partial / DATA
@@ -32,12 +33,17 @@ class DiskStorage:
         check(partial / DATA, backup.id)
         (partial / RELEASE).write_text(json.dumps(dict(backup.release), indent=2) + "\n",
                                        encoding="utf-8")
+        # Also after a power cut: a restore deletes what it has just saved here
+        for path in (partial / DATA, partial / RELEASE, partial):
+            sync(path)
         partial.rename(self._root / backup.id)
+        sync(self._root)
 
     def discard(self, backup: Backup) -> None:
         shutil.rmtree(self._partial(backup), ignore_errors=True)
 
     def ids(self) -> list[str]:
+        self._close()
         return sorted(path.parent.name for path in self._root.glob(f"[0-9]*/{RELEASE}"))
 
     def find(self, backup_id: str) -> Backup:
@@ -55,8 +61,23 @@ class DiskStorage:
         check(file, backup.id)
         return file
 
+    def _close(self) -> None:
+        """The data of the client: only for the user that runs the commands. In a new server
+        someone made this folder by hand."""
+        if self._root.exists():
+            self._root.chmod(0o700)
+
     def _partial(self, backup: Backup) -> Path:
         return self._root / f".{backup.id}"
+
+
+def sync(path: Path) -> None:
+    """Waits until the disk has it."""
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def check(file: Path, backup_id: str) -> None:

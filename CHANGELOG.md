@@ -13,6 +13,12 @@ Fixes of `make restore`:
 - Going back after a failure is not interrupted, not even with Ctrl-C.
 - If it fails, production is only started again if it was running.
 
+Fixes of `make backup`:
+
+- It has the files that someone attaches while it is being made. Before, they could be missing.
+- A backup is on the disk before the restore deletes what it replaces, also if the power goes out.
+- `backups/` is closed to the other users of the server also when it was made by hand.
+
 ## v0.2.0 - 01-02-2027
 
 - A new question chooses the environment: `development` or `production`. Each one gets its own
