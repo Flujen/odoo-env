@@ -1,0 +1,22 @@
+STEPS = {
+    "FETCH_CODE": "Downloading the code",
+    "BUILD_IMAGE": "Building the image (the first time takes some minutes)",
+    "CREATE_DATABASE": "Creating the database",
+    "BACK_UP": "Backing up production",
+    "CHECK_BACKUP": "Checking the backup",
+    "LOAD_BACKUP": "Loading the backup in a new database",
+    "START": "Starting Odoo and waiting until it opens",
+}
+
+TEXTS = {
+    "ALREADY_INITIALIZED": "Production already exists. Nothing was changed.",
+    "CANCELLED": "Cancelled. Nothing was changed.",
+    "NO_BACKUPS": "There are no backups yet.",
+    "NOT_INITIALIZED": "There is no production yet. Run make init first.",
+    "INVALID_RELEASE": "The code of the release {release} is not well described.",
+    "INVALID_STATE": "{file} cannot be read: fix it by hand. It says what runs in production.",
+    "SITE_NOT_OPEN": "Odoo does not open. If it was a restore, it was undone.",
+    "CURRENT_NOT_SAVED": "What runs now could not be backed up. It is running again.",
+    "NOT_RECOVERED": "It failed, and not everything could be put back. Check NOW that production "
+                     "opens: no data was deleted.",
+}

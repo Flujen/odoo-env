@@ -1,11 +1,37 @@
+{%- if environment == "production" -%}
+# Production. Start it with make: it says which image and which database are in use.
+{%- else -%}
 # Development only: the passwords are not secret and the data can be deleted.
-# repos.py writes the rest in compose.override.yaml: the modules and the configuration.
+# make init writes the rest in compose.override.yaml: the modules and the configuration.
+{%- endif %}
 name: {{ env_name }}
+
+x-service: &service
+{%- if environment == "production" %}
+  restart: unless-stopped
+{%- endif %}
+  logging:
+    # Without a limit the log fills the disk
+    options:
+      max-size: 20m
+      max-file: "5"
 
 services:
   odoo:
+    <<: *service
+{%- if environment == "production" %}
+    # It is built here: never look for it in Docker Hub
+    image: ${ODOO_IMAGE:-start-it-with-make-up}
+    pull_policy: never
+    command: odoo --database=${ODOO_DATABASE:-}
+    environment:
+      PGHOST: db
+      PGUSER: odoo
+      PGPASSWORD: ${DB_PASSWORD:-}
+{%- else %}
     build: .
     command: odoo --dev=all
+{%- endif %}
     depends_on:
       db:
         condition: service_healthy
@@ -16,10 +42,11 @@ services:
       - odoo:/var/lib/odoo
 
   db:
+    <<: *service
     image: postgres:17
     environment:
       POSTGRES_USER: odoo
-      POSTGRES_PASSWORD: odoo
+      POSTGRES_PASSWORD: {% if environment == "production" %}${DB_PASSWORD:-}{% else %}odoo{% endif %}
       POSTGRES_DB: postgres
     volumes:
       - db:/var/lib/postgresql/data

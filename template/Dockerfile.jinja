@@ -1,6 +1,17 @@
+{%- if environment == "production" -%}
+# make gives the exact image instead
+ARG ODOO_IMAGE=odoo:{{ odoo_version }}
+FROM ${ODOO_IMAGE}
+{%- else -%}
 FROM odoo:{{ odoo_version }}
+{%- endif %}
 USER root
 # Packages of the system that a module needs go here, with apt-get
 COPY requirements.txt /tmp/requirements.txt
 RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt
 USER odoo
+{%- if environment == "production" %}
+# The code goes inside, from repos/
+COPY --chown=odoo:odoo odoo.conf /etc/odoo/odoo.conf
+COPY --chown=odoo:odoo . /mnt/repos
+{%- endif %}

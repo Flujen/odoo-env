@@ -1,12 +1,26 @@
 _min_copier_version: "9.6"
 _subdirectory: template
+# Each path only gets its own files
+_exclude:
+  - "*.py[co]"
+  - __pycache__
+  - .DS_Store
+  - "{% if environment == 'production' %}.dockerignore{% endif %}"
+  - "{% if environment == 'production' %}src/odoo_env/main/development{% endif %}"
+  - "{% if environment == 'production' %}src/odoo_env/modules/repositories/**/*development*{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/main/production{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/modules/backups{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/modules/deployments{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/modules/repositories/**/server_checkouts.py{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/platform/lock.py{% endif %}"
+  - "{% if environment == 'development' %}src/odoo_env/platform/odoo.py{% endif %}"
 # The list belongs to the environment: updating does not touch it
 _skip_if_exists:
   - repos.txt
 
 env_name:
   type: str
-  help: Name of the environment, also of its containers
+  help: Name of the environment and its containers, different from others in the same computer
   default: "{{ _copier_conf.dst_path | string | realpath | basename | lower }}"
   validator: >-
     {% if not (env_name | regex_search('^[a-z0-9][a-z0-9_-]*$')) %}
@@ -18,3 +32,11 @@ odoo_version:
   help: Odoo version of the environment
   choices: ["18.0", "19.0", "20.0"]
   default: "19.0"
+
+environment:
+  type: str
+  help: What it is for. It is not changed later, the other one is another copy
+  choices:
+    Development, in your computer: development
+    Production, in the server of a client: production
+  default: development

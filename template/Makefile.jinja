@@ -1,0 +1,56 @@
+# The commands of the environment. "make" alone lists them.
+export ENV_NAME := {{ env_name }}
+export ODOO_VERSION := {{ odoo_version }}
+RUN := PYTHONPATH=src python3 -m odoo_env.main.{{ environment }}
+
+.PHONY: help init up stop down logs odoo db{% if environment == "production" %} backup restore{% endif %}
+
+help:
+{%- if environment == "production" %}
+	@echo "  make init         Create production, the first time"
+{%- else %}
+	@echo "  make init         Prepare it, and again to bring new code"
+{%- endif %}
+	@echo "  make up           Start it"
+	@echo "  make stop         Stop it"
+	@echo "  make down         Stop it and remove its containers. The data stays"
+	@echo "  make logs         See the log. Only one: make logs odoo, make logs db"
+{%- if environment == "production" %}
+	@echo "  make backup       Save the data and the code that runs"
+	@echo "  make restore      Choose a backup and go back to it"
+{%- endif %}
+
+init:
+	@$(RUN) init
+{% if environment == "production" %}
+up:
+	@$(RUN) up
+
+stop:
+	@$(RUN) stop
+
+down:
+	@$(RUN) down
+
+backup:
+	@$(RUN) backup
+
+restore:
+	@$(RUN) restore
+{% else %}
+up:
+	@test -f compose.override.yaml || { echo "ERROR: Run make init first."; exit 1; }
+	docker compose up --detach
+
+stop:
+	docker compose stop
+
+down:
+	docker compose down
+{% endif %}
+logs:
+	docker compose logs --follow $(filter odoo db,$(MAKECMDGOALS))
+
+# The words after "make logs"
+odoo db: logs
+	@:

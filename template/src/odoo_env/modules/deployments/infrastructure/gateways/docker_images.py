@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from odoo_env.modules.deployments.application.ports.output.code import Code
+from odoo_env.modules.deployments.domain.release import Release
+from odoo_env.modules.deployments.infrastructure.gateways.release_data import image_name
+from odoo_env.shared.failure import Failure
+from odoo_env.shared.runner import Runner
+
+
+class DockerImages:
+    """An image for each release, with Odoo, the libraries and the code inside."""
+
+    def __init__(self, docker: Runner, name: str, odoo_version: str, dockerfile: Path,
+                 clones: Path, options: tuple[str, ...]) -> None:
+        self._docker = docker
+        self._name = name
+        self._odoo_image = f"odoo:{odoo_version}"
+        self._dockerfile = dockerfile
+        self._clones = clones
+        self._options = options
+
+    def build(self, release_id: str, code: Code) -> Release:
+        base = self._pinned_odoo()
+        image = f"{self._name}:{release_id}"
+        self._build(image, base, code.addons, code.requirements)
+        # Only what the image adds: the versions that Odoo brings come with it
+        own = set(self._libraries(base))
+        libraries = tuple(line for line in self._libraries(image) if line not in own)
+        return Release(release_id, base, code.commits, libraries)
+
+    def exists(self, release: Release) -> bool:
+        try:
+            self._docker("image", "inspect", image_name(self._name, release))
+            return True
+        except Failure:
+            return False
+
+    def rebuild(self, release: Release, code: Code) -> None:
+        self._build(image_name(self._name, release), release.odoo_image, code.addons,
+                    "\n".join(release.libraries))
+
+    def _pinned_odoo(self) -> str:
+        """The image by its content: its name is of a different Odoo each week."""
+        try:
+            self._docker("image", "inspect", self._odoo_image)
+        except Failure:
+            self._docker("pull", "--quiet", self._odoo_image)
+        return self._docker("image", "inspect", "--format", "{{index .RepoDigests 0}}",
+                            self._odoo_image).strip()
+
+    def _build(self, image: str, base: str, addons: tuple[str, ...], requirements: str) -> None:
+        self._clones.mkdir(parents=True, exist_ok=True)
+        folders = ",".join(["/mnt/extra-addons", *(f"/mnt/repos/{name}" for name in addons)])
+        options = "\n".join(self._options)
+        self._write("requirements.txt", requirements)
+        self._write("odoo.conf", f"[options]\naddons_path = {folders}\n"
+                                 f"data_dir = /var/lib/odoo\n{options}")
+        # Only the code of this release: a repository may not be in the list anymore
+        self._write(".dockerignore", "\n".join([
+            "*", "!requirements.txt", "!odoo.conf", *(f"!{name}" for name in addons),
+            "**/.git"]))
+        self._docker("build", "--quiet", "--tag", image,
+                     "--build-arg", f"ODOO_IMAGE={base}", "--file", str(self._dockerfile),
+                     str(self._clones))
+
+    def _write(self, name: str, text: str) -> None:
+        (self._clones / name).write_text(text + "\n", encoding="utf-8")
+
+    def _libraries(self, image: str) -> list[str]:
+        return self._docker("run", "--rm", "--entrypoint", "pip3", image,
+                            "freeze").splitlines()
