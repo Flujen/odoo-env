@@ -7,9 +7,9 @@ from datetime import datetime, timezone
 
 from odoo_env.main.config import (
     Config,
-    create_database_password,
     git_environment,
     odoo_options,
+    prepare_database_password,
 )
 from odoo_env.modules.backups.application.interactors.create_backup import CreateBackupInteractor
 from odoo_env.modules.backups.application.interactors.load_backup import LoadBackupInteractor
@@ -46,6 +46,7 @@ from odoo_env.platform.odoo import OdooJob
 
 # How long Odoo may take to open: a big database in a small server is slow
 SECONDS_TO_OPEN = 300
+STATE = "production.json"
 
 
 def new_id() -> str:
@@ -59,11 +60,11 @@ class Production:
         name = config.name
         root = config.root
         url = f"http://127.0.0.1:{config.port}"
-        create_database_password(root)
         git = Command("git", cwd=root, env=git_environment())
         docker = Command("docker", cwd=root)
         compose = Command("docker", "compose", cwd=root)
         self.compose = compose
+        self.prepare = lambda: prepare_database_password(root, (root / STATE).exists())
         odoo = OdooJob(docker, compose, f"{name}-job")
 
         storage = DiskStorage(root / "backups")
@@ -80,14 +81,14 @@ class Production:
                               odoo_options(config.odoo_version))
         databases = OdooDatabases(odoo, compose, name)
         site = ComposeSite(compose, name, url, SECONDS_TO_OPEN)
-        state = StateFile(root / "production.json")
+        state = StateFile(root / STATE)
         history = HistoryFile(root / "history.log", config.user)
         progress = ConsoleProgress()
 
         self.init = InitializeController(
             Initialize(code, images, databases, state, history, progress, new_id),
             lambda: secrets.token_urlsafe(12))
-        self.up = StartController(Start(site, state, progress), url)
+        self.up = StartController(Start(code, images, site, state, progress), url)
         self.backup = BackUpController(BackUp(backups, state, progress))
         self.restore = RestoreController(
             Restore(backups, code, images, databases, site, state, history, progress, new_id),

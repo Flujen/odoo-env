@@ -53,11 +53,14 @@ def odoo_options(odoo_version: str) -> tuple[str, ...]:
     return (*options, "without_demo = True") if odoo_version == "18.0" else options
 
 
-def create_database_password(root: Path) -> None:
+def prepare_database_password(root: Path, database_exists: bool) -> None:
     """In .env, where Docker Compose reads it. Nobody needs to know it."""
     path = root / ".env"
     if read_env_file(path).get("DB_PASSWORD"):
         return
+    if database_exists:
+        # PostgreSQL only takes it when it is created: another one would not open it
+        raise Failure("PASSWORD_LOST")
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     if text and not text.endswith("\n"):
         text += "\n"

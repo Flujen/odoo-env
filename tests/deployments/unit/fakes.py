@@ -3,6 +3,7 @@
 import common  # noqa: F401
 from odoo_env.modules.deployments.application.interactors.initialize import Initialize
 from odoo_env.modules.deployments.application.interactors.restore import Restore
+from odoo_env.modules.deployments.application.interactors.start import Start
 from odoo_env.modules.deployments.application.ports.output.code import Code
 from odoo_env.modules.deployments.domain.release import Production, Release
 from odoo_env.shared.failure import Failure
@@ -35,6 +36,9 @@ class Server:
     def initialize(self):
         return Initialize(self, self, self, State(self), self, self,
                        lambda: "2027-01-03_010000")
+
+    def start_command(self):
+        return Start(self, self, self, State(self), self)
 
     def restore(self):
         return Restore(Backups(self), self, self, self, self, State(self), self, self,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from odoo_env.modules.deployments.application.ports.output.code import Code
@@ -7,6 +8,9 @@ from odoo_env.modules.deployments.domain.release import Release
 from odoo_env.modules.deployments.infrastructure.gateways.release_data import image_name
 from odoo_env.shared.failure import Failure
 from odoo_env.shared.runner import Runner
+
+# The lines of a requirements.txt that say where the libraries are, and not which ones
+PLACES = re.compile(r"\s*(-i|-f|--index-url|--extra-index-url|--find-links|--trusted-host)\b")
 
 
 class DockerImages:
@@ -38,15 +42,14 @@ class DockerImages:
             return False
 
     def rebuild(self, release: Release, code: Code) -> None:
+        places = filter(PLACES.match, code.requirements.splitlines())
         self._build(image_name(self._name, release), release.odoo_image, code.addons,
-                    "\n".join(release.libraries))
+                    "\n".join([*places, *release.libraries]))
 
     def _pinned_odoo(self) -> str:
-        """The image by its content: its name is of a different Odoo each week."""
-        try:
-            self._docker("image", "inspect", self._odoo_image)
-        except Failure:
-            self._docker("pull", "--quiet", self._odoo_image)
+        """The image by its content: its name is of a different Odoo each week. The one in the
+        server may be old, without the fixes of security."""
+        self._docker("pull", "--quiet", self._odoo_image)
         return self._docker("image", "inspect", "--format", "{{index .RepoDigests 0}}",
                             self._odoo_image).strip()
 
